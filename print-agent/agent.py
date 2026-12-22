@@ -46,7 +46,13 @@ def save_config(c: dict) -> None:
     CONFIG.write_text(json.dumps(c, indent=2))
 
 
-def pair(cfg: dict, url: str | None = None, code: str | None = None, simulate: bool = False) -> dict:
+def pair(
+    cfg: dict,
+    url: str | None = None,
+    code: str | None = None,
+    simulate: bool = False,
+    auto_printer: bool = False,
+) -> dict:
     base = (url or input("SahilPrint server URL [http://localhost:3000]: ").strip() or "http://localhost:3000").rstrip("/")
     pair_code = (code or input("Pairing code from Shop Dashboard > Printers: ").strip()).upper()
     if not pair_code:
@@ -67,14 +73,25 @@ def pair(cfg: dict, url: str | None = None, code: str | None = None, simulate: b
         print(f"Paired in SIMULATE mode using '{SIM_PRINTER_NAME}'.")
     else:
         printers = _printing().list_printers()
-        for i, p in enumerate(printers):
-            print(f"  [{i}] {p['name']} ({p['status']})")
-        if printers:
-            choice = input("Choose printer number [0]: ").strip() or "0"
-            cfg["printer"] = printers[int(choice)]["name"]
+        if auto_printer:
+            default_name = _printing().default_printer_name()
+            names = [p["name"] for p in printers]
+            if default_name and default_name in names:
+                cfg["printer"] = default_name
+            elif printers:
+                cfg["printer"] = printers[0]["name"]
+            else:
+                cfg["printer"] = None
+            print(f"Auto-selected printer: {cfg['printer'] or 'None (select one in Shop Dashboard)'}")
         else:
-            cfg["printer"] = None
-            print("No Windows printers found. You can select one later or run with --simulate.")
+            for i, p in enumerate(printers):
+                print(f"  [{i}] {p['name']} ({p['status']})")
+            if printers:
+                choice = input("Choose printer number [0]: ").strip() or "0"
+                cfg["printer"] = printers[int(choice)]["name"]
+            else:
+                cfg["printer"] = None
+                print("No Windows printers found. You can select one later or run with --simulate.")
         cfg["simulate"] = False
 
     save_config(cfg)
@@ -116,8 +133,9 @@ class Agent:
         r.raise_for_status()
         d = r.json()
         self.paused = d.get("paused", False)
-        if not self.simulate and d.get("defaultPrinter"):
+        if not self.simulate and d.get("defaultPrinter") and d["defaultPrinter"] != self.cfg.get("printer"):
             self.cfg["printer"] = d["defaultPrinter"]
+            save_config(self.cfg)
         self.last_hb = time.time()
 
     def report(self, job_id: str, status: str, **extra):
@@ -232,11 +250,12 @@ if __name__ == "__main__":
     ap.add_argument("--url", help="SahilPrint server URL (used with --pair)")
     ap.add_argument("--code", help="One-time pairing code (used with --pair)")
     ap.add_argument("--simulate", action="store_true", help="Run with a virtual printer (no hardware needed)")
+    ap.add_argument("--auto-printer", action="store_true", help="Automatically choose the Windows default printer")
     args = ap.parse_args()
 
     cfg = load_config()
     if args.pair or "token" not in cfg:
-        cfg = pair(cfg, url=args.url, code=args.code, simulate=args.simulate)
+        cfg = pair(cfg, url=args.url, code=args.code, simulate=args.simulate, auto_printer=args.auto_printer)
         if args.pair:
             sys.exit(0)
     Agent(cfg, simulate=args.simulate).run()

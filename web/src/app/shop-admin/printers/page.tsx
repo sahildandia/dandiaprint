@@ -1,4 +1,4 @@
-import { Terminal } from "lucide-react";
+import { Download, Terminal } from "lucide-react";
 import { getUserAndRole } from "@/lib/supabase/server";
 import { PairingButton } from "@/components/pairing-button";
 import { revokeAgent, setDefaultPrinter } from "../actions";
@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export default async function Printers() {
   const { user, sb } = await getUserAndRole();
-  const { data: shop } = await sb.from("shops").select("id").eq("owner_id", user!.id).single();
+  const { data: shop } = await sb.from("shops").select("id,name,status").eq("owner_id", user!.id).single();
   const { data: agents } = await sb
     .from("print_agents")
     .select("id,name,last_heartbeat_at,agent_version,revoked,pairing_expires_at")
@@ -18,45 +18,62 @@ export default async function Printers() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10">
-      <h1 className="text-2xl font-bold">Printers & Print Agent</h1>
+      <h1 className="text-2xl font-bold">Printers &amp; Print Agent</h1>
 
-      <div className="card mt-6">
-        <PairingButton />
-      </div>
+      <div className="card mt-6 border-indigo-200 bg-indigo-50/50 space-y-4">
+        <div>
+          <span className="badge !bg-indigo-100 !text-indigo-800">Option 1 — Recommended</span>
+          <h2 className="mt-2 text-lg font-bold text-slate-900">1-Click Pre-Configured Windows Installer</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Best for shopkeepers — no Python commands or pairing codes to type. Each download includes a fresh 60-minute pairing code pre-configured for <b>{shop!.name}</b>.
+          </p>
+        </div>
 
-      <div className="card mt-4 space-y-2 text-sm">
-        <h2 className="flex items-center gap-2 font-semibold text-slate-900">
-          <Terminal className="h-4 w-4 text-indigo-600" /> How to connect your Windows Shop PC
-        </h2>
-        <ol className="list-decimal space-y-1.5 pl-5 text-slate-700">
-          <li>
-            Open PowerShell in the project folder and run:
-            <code className="mt-1 block rounded-lg bg-slate-900 px-3 py-1.5 font-mono text-xs text-slate-100">
-              cd print-agent; .\setup.ps1
-            </code>
-          </li>
-          <li>
-            Click <b>Generate pairing code</b> above, then pair your PC:
-            <code className="mt-1 block rounded-lg bg-slate-900 px-3 py-1.5 font-mono text-xs text-slate-100">
-              .\.venv\Scripts\python.exe agent.py --pair --url {siteUrl} --code YOUR_CODE
-            </code>
-          </li>
-          <li>
-            Start printing automatically (add <code className="rounded bg-slate-100 px-1">--simulate</code> to test without a physical printer):
-            <code className="mt-1 block rounded-lg bg-slate-900 px-3 py-1.5 font-mono text-xs text-slate-100">
-              .\.venv\Scripts\python.exe agent.py
-            </code>
-          </li>
-          <li>
-            <em>(Optional)</em> Start automatically on Windows login:
-            <code className="mt-1 block rounded-lg bg-slate-900 px-3 py-1.5 font-mono text-xs text-slate-100">
-              .\install-autostart.ps1
-            </code>
-          </li>
+        {shop!.status === "approved" ? (
+          <a href="/api/shop-admin/agent-download" className="btn">
+            <Download className="h-4 w-4" /> Download Print Agent for Windows (.zip)
+          </a>
+        ) : (
+          <p className="text-sm font-medium text-amber-800">Your shop must be approved by an admin before downloading the Print Agent.</p>
+        )}
+
+        <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-700">
+          <li>Right-click the downloaded ZIP file and choose <b>Extract All&hellip;</b></li>
+          <li>Double-click <b>Start-SahilPrint-Agent.bat</b> (auto-installs dependencies, pairs your shop, and adds auto-start on login).</li>
+          <li>No physical printer yet? Double-click <b>Start-Test-Simulator.bat</b> to test with a virtual printer.</li>
         </ol>
       </div>
 
-      <h2 className="mt-8 font-semibold">Agents</h2>
+      <details className="card mt-4 text-sm">
+        <summary className="flex cursor-pointer items-center gap-2 font-semibold text-slate-800">
+          <Terminal className="h-4 w-4 text-indigo-600" /> Option 2 (Advanced): Pair Manually with a Code / Command Line
+        </summary>
+        <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
+          <PairingButton />
+          <ol className="list-decimal space-y-1.5 pl-5 text-slate-700">
+            <li>
+              Run setup in PowerShell:
+              <code className="mt-1 block rounded-lg bg-slate-900 px-3 py-1.5 font-mono text-xs text-slate-100">
+                cd print-agent; .\setup.ps1
+              </code>
+            </li>
+            <li>
+              Pair this PC using the code above:
+              <code className="mt-1 block rounded-lg bg-slate-900 px-3 py-1.5 font-mono text-xs text-slate-100">
+                .\.venv\Scripts\python.exe agent.py --pair --url {siteUrl} --code YOUR_CODE
+              </code>
+            </li>
+            <li>
+              Start printing (add <code className="rounded bg-slate-100 px-1">--simulate</code> to test without a physical printer):
+              <code className="mt-1 block rounded-lg bg-slate-900 px-3 py-1.5 font-mono text-xs text-slate-100">
+                .\.venv\Scripts\python.exe agent.py
+              </code>
+            </li>
+          </ol>
+        </div>
+      </details>
+
+      <h2 className="mt-8 font-semibold">Connected Agents</h2>
       <div className="mt-2 space-y-2">
         {agents?.filter((a) => !a.revoked).map((a) => {
           const on = a.last_heartbeat_at && Date.now() - new Date(a.last_heartbeat_at).getTime() < 45_000;
@@ -92,7 +109,7 @@ export default async function Printers() {
             </form>
           </div>
         ))}
-        {!printers?.length && <p className="text-sm text-slate-600">No printers reported yet. Pair the agent and they will appear here.</p>}
+        {!printers?.length && <p className="text-sm text-slate-600">No printers reported yet. Download and start the agent above.</p>}
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Download } from "lucide-react";
 import { getUserAndRole } from "@/lib/supabase/server";
 import { inr } from "@/lib/pricing";
 import { StatusBadge } from "@/components/status-badge";
@@ -52,7 +53,12 @@ export default async function ShopDashboard() {
             <Link href={`/shop/${shop.slug}`} className="text-indigo-600 hover:underline">/shop/{shop.slug}</Link>
           </div>
         </div>
-        <div className="flex gap-2 text-sm">
+        <div className="flex flex-wrap gap-2 text-sm">
+          {shop.status === "approved" && (
+            <a className="btn" href="/api/shop-admin/agent-download">
+              <Download className="h-4 w-4" /> Download Print Agent
+            </a>
+          )}
           <Link className="btn-ghost" href="/shop-admin/pricing">Pricing</Link>
           <Link className="btn-ghost" href="/shop-admin/qr">QR code</Link>
           <Link className="btn-ghost" href="/shop-admin/printers">Printers</Link>
@@ -70,10 +76,40 @@ export default async function ShopDashboard() {
         <form action={togglePause} className="card"><p className="text-sm text-slate-500">Auto printing</p><button className="btn-ghost mt-1 w-full">{shop.auto_print_paused ? "Resume" : "Pause"}</button></form>
       </div>
 
-      {!online && shop.status === "approved" && (
-        <p className="mt-3 text-sm text-amber-800">
-          Print Agent is offline. You can open PDFs directly below or use the <b>Test Print Agent Simulator</b> buttons on each order to test the full live tracking flow.
-        </p>
+      {shop.status === "approved" && (
+        <div className={`card mt-4 ${online ? "" : "border-indigo-200 bg-indigo-50/50"}`}>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="font-semibold text-slate-900">
+                {online ? "Print Agent Connected" : "Connect Your Shop Printer (1-Click Windows App)"}
+              </h2>
+              <p className="mt-0.5 text-sm text-slate-600">
+                {online
+                  ? "Need to install the Print Agent on another shop computer? Download a fresh pre-configured installer anytime."
+                  : "No technical setup needed — just download, extract, and double-click. Your shop pairs automatically."}
+              </p>
+            </div>
+            <a href="/api/shop-admin/agent-download" className="btn shrink-0">
+              <Download className="h-4 w-4" /> Download Print Agent for Windows (.zip)
+            </a>
+          </div>
+          {!online && (
+            <div className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
+              <div className="rounded-xl border border-indigo-100 bg-white p-3">
+                <p className="font-semibold text-indigo-700">1. Download &amp; Extract</p>
+                <p className="mt-0.5 text-xs text-slate-600">Right-click the downloaded ZIP file and click &ldquo;Extract All&hellip;&rdquo;.</p>
+              </div>
+              <div className="rounded-xl border border-indigo-100 bg-white p-3">
+                <p className="font-semibold text-indigo-700">2. Double-Click Start</p>
+                <p className="mt-0.5 text-xs text-slate-600">Run <b>Start-SahilPrint-Agent.bat</b>. It installs everything &amp; connects your shop automatically.</p>
+              </div>
+              <div className="rounded-xl border border-indigo-100 bg-white p-3">
+                <p className="font-semibold text-indigo-700">3. Automatic Printing</p>
+                <p className="mt-0.5 text-xs text-slate-600">Status turns <b>Online</b> above and every paid order prints on your default printer.</p>
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       <h2 className="mt-8 text-lg font-semibold">Orders</h2>

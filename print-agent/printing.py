@@ -11,10 +11,18 @@ import win32print
 
 SUMATRA_CANDIDATES = [
     Path(__file__).with_name("SumatraPDF.exe"),
+    Path(os.environ.get("APPDATA", "")) / "SahilPrintAgent" / "SumatraPDF.exe",
     Path(os.environ.get("LOCALAPPDATA", "")) / "SumatraPDF" / "SumatraPDF.exe",
     Path("C:/Program Files/SumatraPDF/SumatraPDF.exe"),
 ]
 PAPER = {"A4": "A4", "A3": "A3", "A5": "A5", "Letter": "letter", "Legal": "legal"}
+
+
+def default_printer_name() -> str | None:
+    try:
+        return win32print.GetDefaultPrinter()
+    except Exception:
+        return None
 
 
 def _sumatra() -> str:
