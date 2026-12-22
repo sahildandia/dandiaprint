@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient, createPublicClient, hasServiceRoleKey } from "@/lib/supabase/server";
 import { authAgent, unauthorized } from "@/lib/agent-auth";
 
 const body = z.object({
@@ -17,13 +17,31 @@ const NEXT: Record<string, string[]> = {
 };
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const agent = await authAgent(req);
-  if (!agent) return unauthorized();
   const { id } = await params;
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid" }, { status: 400 });
   const b = parsed.data;
 
+  if (!hasServiceRoleKey()) {
+    const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+    if (!token) return unauthorized();
+    const db = createPublicClient();
+    const { data, error } = await db.rpc("rpc_agent_report_job", {
+      p_token: token,
+      p_job_id: id,
+      p_status: b.status,
+      p_spooler_job_id: b.spooler_job_id ?? null,
+      p_error: b.error ?? null,
+    });
+    if (error || !data) return unauthorized();
+    const res = data as { error?: string };
+    if (res.error === "Not found") return NextResponse.json(res, { status: 404 });
+    if (res.error) return NextResponse.json(res, { status: 400 });
+    return NextResponse.json(data);
+  }
+
+  const agent = await authAgent(req);
+  if (!agent) return unauthorized();
   const db = createAdminClient();
   const { data: job } = await db.from("print_jobs").select("id,status,order_id,shop_id").eq("id", id).single();
   if (!job || job.shop_id !== agent.shop_id) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -43,7 +61,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     .eq("id", id)
     .eq("status", job.status);
 
-  // Roll the order up from all of its jobs.
   const { data: jobs } = await db.from("print_jobs").select("status").eq("order_id", job.order_id);
   const st = (jobs ?? []).map((j) => j.status);
   let next: string | null = null;

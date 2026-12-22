@@ -1,4 +1,4 @@
-import { createAdminClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/supabase/server";
 import { inr } from "@/lib/pricing";
 import { StatusBadge } from "@/components/status-badge";
 import { adminRefund, saveSettings, setShopStatus, setSuspended } from "./actions";
@@ -6,7 +6,7 @@ import { adminRefund, saveSettings, setShopStatus, setSuspended } from "./action
 export const dynamic = "force-dynamic";
 
 export default async function AdminHome() {
-  const db = createAdminClient(); // page is guarded by proxy.ts (role=admin)
+  const db = await createClient(); // guarded by proxy.ts (role=admin) + RLS is_admin()
   const [{ data: shops }, { data: users }, { data: orders }, { data: settings }, { data: agents }] = await Promise.all([
     db.from("shops").select("id,name,city,status,profiles(full_name)").order("created_at", { ascending: false }),
     db.from("profiles").select("id,full_name,role,suspended").order("created_at", { ascending: false }).limit(100),
@@ -22,8 +22,8 @@ export default async function AdminHome() {
       <div className="grid gap-4 sm:grid-cols-4">
         <div className="card"><p className="text-sm text-slate-500">Gross volume</p><p className="text-xl font-bold">{inr(revenue.reduce((a, o) => a + o.total_paise, 0))}</p></div>
         <div className="card"><p className="text-sm text-slate-500">Commission</p><p className="text-xl font-bold">{inr(revenue.reduce((a, o) => a + o.commission_paise, 0))}</p></div>
-        <div className="card"><p className="text-sm text-slate-500">Shops</p><p className="text-xl font-bold">{shops?.length}</p></div>
-        <div className="card"><p className="text-sm text-slate-500">Orders</p><p className="text-xl font-bold">{orders?.length}</p></div>
+        <div className="card"><p className="text-sm text-slate-500">Shops</p><p className="text-xl font-bold">{shops?.length ?? 0}</p></div>
+        <div className="card"><p className="text-sm text-slate-500">Orders</p><p className="text-xl font-bold">{orders?.length ?? 0}</p></div>
       </div>
 
       <section><h2 className="text-lg font-semibold">Shops</h2><div className="mt-3 space-y-2">
@@ -41,7 +41,8 @@ export default async function AdminHome() {
 
       <section><h2 className="text-lg font-semibold">Print agents</h2><div className="mt-3 space-y-2">
         {agents?.map((a) => { const on = a.last_heartbeat_at && Date.now() - new Date(a.last_heartbeat_at).getTime() < 45_000;
-          return <div key={a.id} className="card text-sm">{(a.shops as unknown as { name: string })?.name} — {a.name} <span className={on ? "text-green-600" : "text-red-600"}>● {on ? "online" : "offline"}</span></div>; })}</div></section>
+          return <div key={a.id} className="card text-sm">{(a.shops as unknown as { name: string })?.name} — {a.name} <span className={on ? "text-green-600" : "text-red-600"}>● {on ? "online" : "offline"}</span></div>; })}
+        {!agents?.length && <p className="text-sm text-slate-600">No active agents paired yet.</p>}</div></section>
 
       <section><h2 className="text-lg font-semibold">Orders & payments</h2><div className="mt-3 space-y-2">
         {orders?.map((o) => (
@@ -50,7 +51,8 @@ export default async function AdminHome() {
             <input type="hidden" name="id" value={o.id} />
             {["paid","queued","sent_to_agent","print_failed","ready_for_collection"].includes(o.status) && <button className="btn-ghost !py-1.5">Refund</button>}
           </form>
-        ))}</div></section>
+        ))}
+        {!orders?.length && <p className="text-sm text-slate-600">No orders yet.</p>}</div></section>
 
       <section><h2 className="text-lg font-semibold">Users</h2><div className="mt-3 space-y-2">
         {users?.map((u) => (

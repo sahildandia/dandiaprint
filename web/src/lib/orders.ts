@@ -1,12 +1,30 @@
-import { createAdminClient } from "@/lib/supabase/server";
+import {
+  createAdminClient,
+  createClient,
+  createPublicClient,
+  hasServiceRoleKey,
+  internalRpcSecret,
+} from "@/lib/supabase/server";
 
 /**
  * Idempotently mark an order paid and create its print jobs.
  * Safe to call repeatedly (webhook retries, verify endpoint, race between both).
  */
 export async function markOrderPaid(razorpayOrderId: string, razorpayPaymentId: string, method?: string) {
+  if (!hasServiceRoleKey()) {
+    const db = createPublicClient();
+    const { data, error } = await db.rpc("rpc_confirm_gateway_payment", {
+      p_server_secret: internalRpcSecret(),
+      p_razorpay_order_id: razorpayOrderId,
+      p_razorpay_payment_id: razorpayPaymentId,
+      p_method: method ?? null,
+    });
+    if (error) return { ok: false as const, reason: error.message };
+    return (data as { ok: true; already?: boolean } | { ok: false; reason: string }) ?? { ok: false as const, reason: "rpc_failed" };
+  }
+
   const db = createAdminClient();
-  const { data: order } = await db.from("orders").select("id,status,customer_id,order_no").eq("razorpay_order_id", razorpayOrderId).single();
+  const { data: order } = await db.from("orders").select("id,status,customer_id,order_no,shop_id").eq("razorpay_order_id", razorpayOrderId).single();
   if (!order) return { ok: false as const, reason: "order_not_found" };
 
   await db
@@ -25,10 +43,9 @@ export async function markOrderPaid(razorpayOrderId: string, razorpayPaymentId: 
   if (!won) return { ok: true as const, already: true };
 
   const { data: items } = await db.from("order_items").select("id,order_id").eq("order_id", order.id);
-  const { data: o } = await db.from("orders").select("shop_id").eq("id", order.id).single();
   // order_item_id is UNIQUE -> duplicate jobs are impossible even under races.
   await db.from("print_jobs").upsert(
-    (items ?? []).map((i) => ({ order_id: order.id, order_item_id: i.id, shop_id: o!.shop_id, status: "queued" })),
+    (items ?? []).map((i) => ({ order_id: order.id, order_item_id: i.id, shop_id: order.shop_id, status: "queued" })),
     { onConflict: "order_item_id", ignoreDuplicates: true },
   );
   await db.from("orders").update({ status: "queued" }).eq("id", order.id).eq("status", "paid");
@@ -42,11 +59,31 @@ export async function markOrderPaid(razorpayOrderId: string, razorpayPaymentId: 
 }
 
 export async function audit(actor: string | null, action: string, entity?: string, entityId?: string, meta?: unknown) {
-  await createAdminClient().from("audit_logs").insert({ actor_id: actor, action, entity, entity_id: entityId, meta });
+  if (hasServiceRoleKey()) {
+    await createAdminClient().from("audit_logs").insert({ actor_id: actor, action, entity, entity_id: entityId, meta });
+    return;
+  }
+  const sb = await createClient();
+  await sb.rpc("rpc_log_audit", {
+    p_action: action,
+    p_entity: entity ?? null,
+    p_entity_id: entityId ?? null,
+    p_meta: meta ?? null,
+  });
 }
 
 /** Simple DB-backed fixed-window rate limiter. Returns true if allowed. */
 export async function rateLimit(key: string, limit: number, windowSec: number) {
+  if (!hasServiceRoleKey()) {
+    const db = createPublicClient();
+    const { data, error } = await db.rpc("rpc_check_rate_limit", {
+      p_key: key,
+      p_limit: limit,
+      p_window_sec: windowSec,
+    });
+    if (error) return true;
+    return Boolean(data);
+  }
   const db = createAdminClient();
   const w = new Date(Math.floor(Date.now() / (windowSec * 1000)) * windowSec * 1000).toISOString();
   const { data } = await db.from("rate_limits").select("count").eq("key", key).eq("window_start", w).maybeSingle();

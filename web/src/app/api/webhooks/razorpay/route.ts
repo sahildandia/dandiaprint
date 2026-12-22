@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { createAdminClient } from "@/lib/supabase/server";
+import {
+  createAdminClient,
+  createPublicClient,
+  hasServiceRoleKey,
+  internalRpcSecret,
+} from "@/lib/supabase/server";
 import { hmacSha256Hex, safeEqualHex } from "@/lib/crypto";
 import { markOrderPaid } from "@/lib/orders";
 
@@ -7,12 +12,26 @@ export async function POST(req: Request) {
   const raw = await req.text(); // raw body required for signature
   const sig = req.headers.get("x-razorpay-signature") ?? "";
   const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
-  if (!secret || !safeEqualHex(hmacSha256Hex(secret, raw), sig)) return NextResponse.json({ error: "bad signature" }, { status: 400 });
+  if (!secret || !safeEqualHex(hmacSha256Hex(secret, raw), sig)) {
+    return NextResponse.json({ error: "bad signature" }, { status: 400 });
+  }
 
   const eventId = req.headers.get("x-razorpay-event-id");
   const evt = JSON.parse(raw);
-  const db = createAdminClient();
 
+  if (!hasServiceRoleKey()) {
+    const db = createPublicClient();
+    const { data, error } = await db.rpc("rpc_handle_razorpay_webhook", {
+      p_server_secret: internalRpcSecret(),
+      p_event_id: eventId ?? "",
+      p_event_type: evt.event,
+      p_payload: evt,
+    });
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json(data ?? { ok: true });
+  }
+
+  const db = createAdminClient();
   // Idempotency: PK insert fails on duplicate delivery.
   if (eventId) {
     const { error } = await db.from("webhook_events").insert({ event_id: eventId, event_type: evt.event, payload: evt });

@@ -1,6 +1,6 @@
 ﻿"use server";
 import { revalidatePath } from "next/cache";
-import { createAdminClient, getUserAndRole } from "@/lib/supabase/server";
+import { getUserAndRole } from "@/lib/supabase/server";
 import { randomToken, sha256 } from "@/lib/crypto";
 import { audit } from "@/lib/orders";
 import { refundOrder } from "@/lib/refund";
@@ -64,13 +64,14 @@ export async function togglePause() {
 
 /** Generates a one-time pairing code (shown once, stored hashed, valid 15 min). */
 export async function generatePairingCode(): Promise<{ code?: string; error?: string }> {
-  const { shop } = await myShop();
+  const { sb, shop } = await myShop();
   if (!shop || shop.status !== "approved") return { error: "Shop must be approved first" };
   const code = randomToken(6).replace(/[^A-Za-z0-9]/g, "A").slice(0, 8).toUpperCase();
-  const { error } = await createAdminClient().from("print_agents").insert({
-    shop_id: shop.id, pairing_code_hash: sha256(code), pairing_expires_at: new Date(Date.now() + 15 * 60_000).toISOString(),
+  const { error } = await sb.rpc("rpc_generate_pairing_code", {
+    p_shop_id: shop.id,
+    p_code_hash: sha256(code),
   });
-  if (error) return { error: "Could not create code" };
+  if (error) return { error: error.message || "Could not create code" };
   return { code };
 }
 
@@ -89,25 +90,38 @@ export async function setDefaultPrinter(fd: FormData) {
   revalidatePath("/shop-admin/printers");
 }
 
-export async function orderAction(fd: FormData) {
-  const { user, shop } = await myShop();
-  if (!shop) return;
-  const id = String(fd.get("id")), action = String(fd.get("action"));
-  const db = createAdminClient();
-  const { data: o } = await db.from("orders").select("id,status,shop_id,customer_id,order_no").eq("id", id).single();
-  if (!o || o.shop_id !== shop.id) return;
-
-  if (action === "collected" && o.status === "ready_for_collection") {
-    await db.from("orders").update({ status: "collected", collected_at: new Date().toISOString() }).eq("id", id);
-    await db.from("print_jobs").update({ status: "completed" }).eq("order_id", id).eq("status", "printed_unconfirmed");
-  } else if (action === "retry" && ["print_failed", "ready_for_collection"].includes(o.status)) {
-    // Retry only re-queues the existing job rows (unique per item) -> no duplicate jobs.
-    await db.from("print_jobs").update({ status: "queued", last_error: null }).eq("order_id", id).in("status", ["failed", "printed_unconfirmed"]);
-    await db.from("orders").update({ status: "queued" }).eq("id", id);
-  } else if (action === "refund" && ["print_failed", "queued", "sent_to_agent"].includes(o.status)) {
-    await refundOrder(id, user.id, "Shop could not fulfil order");
-  }
-  await audit(user.id, `order.${action}`, "order", id);
-  revalidatePath("/shop-admin");
+export async function getShopDocumentUrl(storagePath: string): Promise<{ url?: string; error?: string }> {
+  const { sb, shop } = await myShop();
+  if (!shop) return { error: "Unauthorized" };
+  const { data: doc } = await sb
+    .from("documents")
+    .select("storage_path,shop_id")
+    .eq("storage_path", storagePath)
+    .eq("shop_id", shop.id)
+    .maybeSingle();
+  if (!doc) return { error: "Document not found" };
+  const { data, error } = await sb.storage.from("documents").createSignedUrl(doc.storage_path, 120);
+  if (error || !data) return { error: "Could not create download link" };
+  return { url: data.signedUrl };
 }
 
+export async function orderAction(fd: FormData) {
+  const { user, sb, shop } = await myShop();
+  if (!shop) return;
+  const id = String(fd.get("id"));
+  const action = String(fd.get("action"));
+  const pin = fd.get("pin") ? String(fd.get("pin")).trim() : null;
+
+  if (action === "refund") {
+    await refundOrder(id, user.id, "Shop could not fulfil order");
+    revalidatePath("/shop-admin");
+    return;
+  }
+
+  await sb.rpc("rpc_shop_order_action", {
+    p_order_id: id,
+    p_action: action,
+    p_pin: pin,
+  });
+  revalidatePath("/shop-admin");
+}

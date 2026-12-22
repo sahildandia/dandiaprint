@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient, createPublicClient, hasServiceRoleKey } from "@/lib/supabase/server";
 import { authAgent, unauthorized } from "@/lib/agent-auth";
 
 const STALE_SENT_MS = 2 * 60 * 1000;
@@ -9,6 +9,20 @@ const STALE_SENT_MS = 2 * 60 * 1000;
  * never receive the same job. Only the agent's own shop is ever queried.
  */
 export async function GET(req: Request) {
+  if (!hasServiceRoleKey()) {
+    const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+    if (!token) return unauthorized();
+    const db = createPublicClient();
+    const { data, error } = await db.rpc("rpc_agent_claim_jobs", { p_token: token });
+    if (error || !data) return unauthorized();
+    const jobs = ((data as { jobs?: Array<Record<string, unknown>> }).jobs ?? []).map((j) => ({
+      ...j,
+      url: null,
+      note: "Add SUPABASE_SERVICE_ROLE_KEY for external Python agent file downloads",
+    }));
+    return NextResponse.json({ jobs });
+  }
+
   const agent = await authAgent(req);
   if (!agent) return unauthorized();
   const db = createAdminClient();
@@ -16,7 +30,6 @@ export async function GET(req: Request) {
   const { data: shop } = await db.from("shops").select("auto_print_paused,status").eq("id", agent.shop_id).single();
   if (!shop || shop.status !== "approved" || shop.auto_print_paused) return NextResponse.json({ jobs: [] });
 
-  // Recover jobs handed out but never acknowledged (agent crashed before spooling).
   await db
     .from("print_jobs")
     .update({ status: "queued" })

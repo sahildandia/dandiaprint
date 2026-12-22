@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient, createPublicClient, hasServiceRoleKey } from "@/lib/supabase/server";
 import { randomToken, sha256 } from "@/lib/crypto";
 import { rateLimit } from "@/lib/orders";
 
@@ -10,8 +10,19 @@ export async function POST(req: Request) {
   const { code, name } = (await req.json().catch(() => ({}))) as { code?: string; name?: string };
   if (!code || code.length < 6) return NextResponse.json({ error: "Invalid code" }, { status: 400 });
 
-  const db = createAdminClient();
   const token = randomToken();
+  if (!hasServiceRoleKey()) {
+    const db = createPublicClient();
+    const { data, error } = await db.rpc("rpc_agent_pair", {
+      p_code: code,
+      p_name: name ?? "Shop PC",
+      p_token_hash: sha256(token),
+    });
+    if (error || !data) return NextResponse.json({ error: "Code invalid or expired" }, { status: 400 });
+    return NextResponse.json({ token, ...(data as { agentId: string; shopId: string }) });
+  }
+
+  const db = createAdminClient();
   const { data } = await db
     .from("print_agents")
     .update({ token_hash: sha256(token), pairing_code_hash: null, pairing_expires_at: null, name: name?.slice(0, 60) || "Shop PC" })

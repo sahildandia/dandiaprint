@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createAdminClient, getUserAndRole } from "@/lib/supabase/server";
+import { getUserAndRole } from "@/lib/supabase/server";
 import { hmacSha256Hex, safeEqualHex } from "@/lib/crypto";
 import { razorpay } from "@/lib/razorpay";
 import { markOrderPaid } from "@/lib/orders";
@@ -10,15 +10,18 @@ import { markOrderPaid } from "@/lib/orders";
  * The webhook remains the authoritative path; both go through the idempotent markOrderPaid().
  */
 export async function POST(req: Request) {
-  const { user } = await getUserAndRole();
+  const { user, sb } = await getUserAndRole();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const b = await req.json().catch(() => null);
   const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = b ?? {};
   if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature)
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 
-  const db = createAdminClient();
-  const { data: order } = await db.from("orders").select("id,customer_id,total_paise").eq("razorpay_order_id", razorpay_order_id).single();
+  const { data: order } = await sb
+    .from("orders")
+    .select("id,customer_id,total_paise")
+    .eq("razorpay_order_id", razorpay_order_id)
+    .maybeSingle();
   if (!order || order.customer_id !== user.id) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const expected = hmacSha256Hex(process.env.RAZORPAY_KEY_SECRET!, `${razorpay_order_id}|${razorpay_payment_id}`);

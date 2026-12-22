@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient, createPublicClient, hasServiceRoleKey } from "@/lib/supabase/server";
 import { authAgent, unauthorized } from "@/lib/agent-auth";
 
 interface PrinterIn {
@@ -13,9 +13,22 @@ interface PrinterIn {
 
 /** Agent heartbeat every ~15s: reports printers + their states. */
 export async function POST(req: Request) {
+  const b = (await req.json().catch(() => ({}))) as { version?: string; printers?: PrinterIn[] };
+  if (!hasServiceRoleKey()) {
+    const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+    if (!token) return unauthorized();
+    const db = createPublicClient();
+    const { data, error } = await db.rpc("rpc_agent_heartbeat", {
+      p_token: token,
+      p_version: b.version ?? "1.0.0",
+      p_printers: (b.printers ?? []).slice(0, 30),
+    });
+    if (error || !data) return unauthorized();
+    return NextResponse.json(data);
+  }
+
   const agent = await authAgent(req);
   if (!agent) return unauthorized();
-  const b = (await req.json().catch(() => ({}))) as { version?: string; printers?: PrinterIn[] };
   const db = createAdminClient();
   const now = new Date().toISOString();
   await db.from("print_agents").update({ last_heartbeat_at: now, agent_version: b.version?.slice(0, 20) }).eq("id", agent.id);
