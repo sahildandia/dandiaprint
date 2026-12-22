@@ -4,6 +4,15 @@ import { authAgent, unauthorized } from "@/lib/agent-auth";
 
 const STALE_SENT_MS = 2 * 60 * 1000;
 
+async function getSignerClient() {
+  const email = process.env.INTERNAL_STORAGE_SIGNER_EMAIL;
+  const password = process.env.INTERNAL_STORAGE_SIGNER_PASSWORD;
+  if (!email || !password) return null;
+  const client = createPublicClient();
+  const { error } = await client.auth.signInWithPassword({ email, password });
+  return error ? null : client;
+}
+
 /**
  * Agent polls for work. Jobs are atomically claimed (queued -> sent_to_agent) so two polls
  * never receive the same job. Only the agent's own shop is ever queried.
@@ -15,11 +24,25 @@ export async function GET(req: Request) {
     const db = createPublicClient();
     const { data, error } = await db.rpc("rpc_agent_claim_jobs", { p_token: token });
     if (error || !data) return unauthorized();
-    const jobs = ((data as { jobs?: Array<Record<string, unknown>> }).jobs ?? []).map((j) => ({
-      ...j,
-      url: null,
-      note: "Add SUPABASE_SERVICE_ROLE_KEY for external Python agent file downloads",
-    }));
+
+    const rawJobs = ((data as { jobs?: Array<Record<string, unknown>> }).jobs ?? []);
+    if (!rawJobs.length) return NextResponse.json({ jobs: [] });
+
+    const signer = await getSignerClient();
+    const jobs = [];
+    for (const j of rawJobs) {
+      const storagePath = String(j.storage_path ?? "");
+      let signedUrl: string | null = null;
+      if (signer && storagePath) {
+        const { data: signed } = await signer.storage.from("documents").createSignedUrl(storagePath, 300);
+        signedUrl = signed?.signedUrl ?? null;
+      }
+      jobs.push({
+        ...j,
+        url: signedUrl,
+        ...(signedUrl ? {} : { note: "Storage signer or SUPABASE_SERVICE_ROLE_KEY not configured" }),
+      });
+    }
     return NextResponse.json({ jobs });
   }
 

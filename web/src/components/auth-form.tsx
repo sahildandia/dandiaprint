@@ -57,17 +57,29 @@ function Form({ mode }: { mode: "login" | "register" }) {
       setErr("");
       setMsg("");
       setBusy(true);
-      const sb = createClient();
-      const { data, error } = await sb.auth.signUp({
-        email,
-        password,
-        options: { data: { full_name: f.get("name"), role: f.get("role") } },
-      });
-      if (error) setErr(error.message);
-      else if (!data.session) setMsg("Check your email to confirm your account, then log in.");
-      else {
-        router.push(f.get("role") === "shopkeeper" ? "/shop-admin" : "/customer");
-        router.refresh();
+      const role = String(f.get("role") ?? "customer");
+      const name = String(f.get("name") ?? "");
+      try {
+        const r = await fetch("/api/auth/register", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name, email, password, role }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          setErr(d.error ?? "Could not create account.");
+        } else {
+          const sb = createClient();
+          const { error } = await sb.auth.signInWithPassword({ email, password });
+          if (error) {
+            setMsg("Account created! Please log in.");
+          } else {
+            router.push(role === "shopkeeper" ? "/shop-admin" : "/customer");
+            router.refresh();
+          }
+        }
+      } catch {
+        setErr("Network error while creating account.");
       }
       setBusy(false);
     } else {
