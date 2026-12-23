@@ -1,7 +1,7 @@
 export default function HowItWorks() {
   const steps = [
     ["Scan the shop QR", "Every shop has a unique QR. It opens that shop's page with its own prices."],
-    ["Upload your PDF", "We validate the file and show the page count and a preview."],
+    ["Upload your files", "Upload PDF, Word (.docx), JPG/PNG photos, TXT, or CSV. We preview every page on your chosen paper size."],
     ["Choose settings", "Colour or B&W, paper size, sides, copies, page range, orientation."],
     ["Pay securely", "Pay with Razorpay. The server verifies the payment before anything prints."],
     ["Automatic printing", "The shop's Print Agent receives only your paid job and sends it to the printer."],

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { Eye, FileText, FlaskConical, CreditCard, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { inr, priceItem, type PriceRow } from "@/lib/pricing";
+import { ACCEPTED_FILE_EXTENSIONS, convertFileToPdf } from "@/lib/file-to-pdf";
 import { PrintSheetPreview } from "@/components/print-sheet-preview";
 
 interface Item {
@@ -63,6 +64,7 @@ export function OrderFlow({
   const [items, setItems] = useState<Item[]>([]);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [err, setErr] = useState("");
+  const [statusMsg, setStatusMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [testOrder, setTestOrder] = useState<PendingTestOrder | null>(null);
   const [testMethod, setTestMethod] = useState<"test_upi" | "test_card" | "test_netbanking">("test_upi");
@@ -93,16 +95,29 @@ export function OrderFlow({
       return;
     }
     for (const f of Array.from(files)) {
-      if (f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) {
-        setErr(`${f.name}: only PDF files are supported`);
-        continue;
-      }
       if (f.size > 25 * 1024 * 1024) {
         setErr(`${f.name}: file exceeds 25 MB`);
         continue;
       }
+      let pdfFile: File;
+      let defaultOrientation: "portrait" | "landscape" = "portrait";
+      try {
+        const isPdf = f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf");
+        setStatusMsg(isPdf ? `Uploading ${f.name}…` : `Preparing ${f.name} for print…`);
+        const converted = await convertFileToPdf(f);
+        pdfFile = converted.pdfFile;
+        if (converted.defaultOrientation) defaultOrientation = converted.defaultOrientation;
+      } catch (e) {
+        setErr(`${f.name}: ${(e as Error).message}`);
+        continue;
+      }
+      if (pdfFile.size > 25 * 1024 * 1024) {
+        setErr(`${f.name}: converted PDF exceeds 25 MB`);
+        continue;
+      }
+      setStatusMsg(`Uploading ${f.name}…`);
       const path = `${activeUid}/${crypto.randomUUID()}.pdf`;
-      const up = await sb.storage.from("documents").upload(path, f, { contentType: "application/pdf" });
+      const up = await sb.storage.from("documents").upload(path, pdfFile, { contentType: "application/pdf" });
       if (up.error) {
         setErr(`${f.name}: upload failed, please retry`);
         continue;
@@ -118,7 +133,7 @@ export function OrderFlow({
         continue;
       }
       const first = pricing[0];
-      const previewUrl = URL.createObjectURL(f);
+      const previewUrl = URL.createObjectURL(pdfFile);
       setPreviewId(d.id);
       setItems((x) => [
         ...x,
@@ -130,12 +145,13 @@ export function OrderFlow({
           color: first?.color ?? "bw",
           paperSize: first?.paper_size ?? "A4",
           sides: first?.sides ?? "single",
-          orientation: "portrait",
+          orientation: defaultOrientation,
           copies: 1,
           pageRange: "",
         },
       ]);
     }
+    setStatusMsg("");
     setBusy(false);
   }
 
@@ -251,17 +267,23 @@ export function OrderFlow({
   return (
     <div className="space-y-4">
       <div className="card">
-        <label className="label" htmlFor="files">Upload PDF documents</label>
+        <label className="label" htmlFor="files">Upload documents or photos</label>
         <input
           id="files"
           type="file"
-          accept="application/pdf"
+          accept={ACCEPTED_FILE_EXTENSIONS}
           multiple
-          onChange={(e) => onFiles(e.target.files)}
+          onChange={(e) => {
+            onFiles(e.target.files);
+            e.target.value = "";
+          }}
           className="input"
           disabled={busy}
         />
-        <p className="mt-1 text-xs text-slate-500">PDF only, up to 25 MB each. Pages are verified server-side.</p>
+        <p className="mt-1.5 text-xs text-slate-500">
+          Supports <b>PDF</b>, <b>Word (.docx)</b>, <b>JPG / JPEG / PNG / WebP</b>, <b>TXT</b>, and <b>CSV</b> (up to 25 MB each).
+        </p>
+        {statusMsg && <p className="mt-1.5 text-xs font-medium text-indigo-600">{statusMsg}</p>}
       </div>
 
       {items.map((it, i) => {
