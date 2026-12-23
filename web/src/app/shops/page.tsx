@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { MapPin, QrCode } from "lucide-react";
+import { MapPin, QrCode, Search } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function Shops({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
@@ -17,30 +17,44 @@ export default async function Shops({ searchParams }: { searchParams: Promise<{ 
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10">
-      <h1 className="text-3xl font-bold">Find printing shops</h1>
-      <div className="mt-4 flex flex-wrap gap-3">
-        <form className="flex flex-1 gap-2 min-w-[260px]">
-          <input name="q" defaultValue={q} placeholder="Search by name or city" className="input max-w-sm" />
-          <button className="btn">Search</button>
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:py-10">
+      <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Find printing shops</h1>
+      <p className="mt-1 text-xs text-slate-500 sm:text-sm">Choose a nearby shop or enter its QR code to start printing.</p>
+
+      <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+        <form className="flex w-full gap-2 sm:flex-1">
+          <div className="relative min-w-0 flex-1 sm:max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input name="q" defaultValue={q} placeholder="Search by name or city" className="input !pl-9" />
+          </div>
+          <button className="btn shrink-0">Search</button>
         </form>
-        <form action={jumpToShop} className="flex gap-2">
-          <input name="slug" placeholder="QR shop code (e.g. abc-xerox)" className="input w-56" />
-          <button className="btn-ghost"><QrCode className="h-4 w-4" /> Open</button>
+
+        <form action={jumpToShop} className="flex w-full gap-2 sm:w-auto">
+          <input name="slug" placeholder="Shop QR code" className="input min-w-0 flex-1 sm:w-48" />
+          <button className="btn-ghost shrink-0">
+            <QrCode className="h-4 w-4" /> Open
+          </button>
         </form>
       </div>
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+
+      <div className="mt-6 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
         {shops?.map((s) => (
-          <Link key={s.slug} href={`/shop/${s.slug}`} className="card transition hover:shadow-md">
-            <h2 className="font-semibold">{s.name}</h2>
-            <p className="mt-1 flex items-center gap-1 text-sm text-slate-600"><MapPin className="h-4 w-4" />{s.address}, {s.city}</p>
-            <div className="mt-3 flex items-center justify-between">
-              <span className={`badge ${s.accepting_orders ? "!bg-green-100 !text-green-700" : ""}`}>{s.accepting_orders ? "Open" : "Closed"}</span>
-              <span className="text-xs font-mono text-slate-400">/{s.slug}</span>
+          <Link key={s.slug} href={`/shop/${s.slug}`} className="card !p-4 transition hover:border-indigo-200 hover:shadow-md">
+            <h2 className="truncate font-semibold text-slate-900">{s.name}</h2>
+            <p className="mt-1 flex items-center gap-1 text-sm text-slate-600">
+              <MapPin className="h-4 w-4 shrink-0 text-slate-400" />
+              <span className="truncate">{s.address}, {s.city}</span>
+            </p>
+            <div className="mt-3 flex items-center justify-between gap-2">
+              <span className={`badge ${s.accepting_orders ? "!bg-emerald-50 !text-emerald-700 !ring-emerald-200/80" : ""}`}>
+                {s.accepting_orders ? "Open" : "Closed"}
+              </span>
+              <span className="truncate font-mono text-xs text-slate-400">/{s.slug}</span>
             </div>
           </Link>
         ))}
-        {!shops?.length && <p className="text-slate-600">No shops found.</p>}
+        {!shops?.length && <p className="text-sm text-slate-500">No shops found.</p>}
       </div>
     </div>
   );

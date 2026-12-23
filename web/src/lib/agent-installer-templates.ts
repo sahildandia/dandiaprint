@@ -4,12 +4,12 @@ import type { ZipEntry } from "@/lib/zip";
 
 function readAgentFile(filename: string, fallback: string): string {
   const candidates = [
+    path.join(process.cwd(), "print-agent", filename),
     path.resolve(process.cwd(), "..", "print-agent", filename),
-    path.resolve(process.cwd(), "print-agent", filename),
   ];
   for (const p of candidates) {
     try {
-      return readFileSync(p, "utf8");
+      return readFileSync(/*turbopackIgnore: true*/ p, "utf8");
     } catch {
       /* try next candidate */
     }

@@ -50,13 +50,14 @@ export function OrderFlow({
   razorpayEnabled,
 }: {
   shopId: string;
-  userId: string;
+  userId: string | null;
   pricing: PriceRow[];
   platformFeePaise: number;
   testPaymentsAllowed: boolean;
   razorpayEnabled: boolean;
 }) {
   const router = useRouter();
+  const [uid, setUid] = useState<string | null>(userId);
   const [items, setItems] = useState<Item[]>([]);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [err, setErr] = useState("");
@@ -66,11 +67,29 @@ export function OrderFlow({
 
   const sizes = [...new Set(pricing.map((p) => p.paper_size))];
 
+  async function ensureGuestSession(sb: ReturnType<typeof createClient>): Promise<string | null> {
+    if (uid) return uid;
+    const r = await fetch("/api/auth/guest", { method: "POST" });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.userId) {
+      setErr(d.error ?? "Could not start print session. Please try again.");
+      return null;
+    }
+    await sb.auth.getSession();
+    setUid(d.userId);
+    return d.userId as string;
+  }
+
   async function onFiles(files: FileList | null) {
-    if (!files) return;
+    if (!files || files.length === 0) return;
     setErr("");
     setBusy(true);
     const sb = createClient();
+    const activeUid = await ensureGuestSession(sb);
+    if (!activeUid) {
+      setBusy(false);
+      return;
+    }
     for (const f of Array.from(files)) {
       if (f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) {
         setErr(`${f.name}: only PDF files are supported`);
@@ -80,7 +99,7 @@ export function OrderFlow({
         setErr(`${f.name}: file exceeds 25 MB`);
         continue;
       }
-      const path = `${userId}/${crypto.randomUUID()}.pdf`;
+      const path = `${activeUid}/${crypto.randomUUID()}.pdf`;
       const up = await sb.storage.from("documents").upload(path, f, { contentType: "application/pdf" });
       if (up.error) {
         setErr(`${f.name}: upload failed, please retry`);
@@ -243,20 +262,20 @@ export function OrderFlow({
         const p = priced[i];
         const isOpen = previewId === it.documentId;
         return (
-          <div key={it.documentId} className="card space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <FileText className="h-4 w-4 text-indigo-600" />
-                <h3 className="font-semibold">{it.name}</h3>
-                <span className="badge">{it.pages} {it.pages === 1 ? "page" : "pages"}</span>
+          <div key={it.documentId} className="card space-y-3 !p-4 sm:!p-5">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-center gap-2">
+                <FileText className="h-4 w-4 shrink-0 text-indigo-600" />
+                <h3 className="min-w-0 truncate text-sm font-semibold text-slate-900 sm:text-base">{it.name}</h3>
+                <span className="badge shrink-0">{it.pages} {it.pages === 1 ? "pg" : "pgs"}</span>
               </div>
-              <div className="flex items-center gap-3 text-sm">
+              <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1 text-indigo-600 hover:underline"
+                  className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline"
                   onClick={() => setPreviewId(isOpen ? null : it.documentId)}
                 >
-                  <Eye className="h-4 w-4" /> {isOpen ? "Hide preview" : "Preview PDF"}
+                  <Eye className="h-3.5 w-3.5" /> {isOpen ? "Hide" : "Preview"}
                 </button>
                 <a
                   href={it.previewUrl}
@@ -264,7 +283,7 @@ export function OrderFlow({
                   rel="noreferrer"
                   className="text-slate-600 hover:underline"
                 >
-                  Open tab
+                  Open
                 </a>
                 <button type="button" className="text-red-600 hover:underline" onClick={() => removeItem(i)}>
                   Remove
@@ -277,12 +296,12 @@ export function OrderFlow({
                 <iframe
                   src={it.previewUrl}
                   title={`Preview ${it.name}`}
-                  className="h-72 w-full"
+                  className="h-56 w-full sm:h-72"
                 />
               </div>
             )}
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
               <div>
                 <label className="label">Colour</label>
                 <select className="input" value={it.color} onChange={(e) => update(i, { color: e.target.value as Item["color"] })}>

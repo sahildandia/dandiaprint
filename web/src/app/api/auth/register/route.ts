@@ -7,7 +7,7 @@ const schema = z.object({
   name: z.string().trim().min(1, "Please enter your full name.").max(100),
   email: z.string().trim().email("Please enter a valid email address."),
   password: z.string().min(8, "Password must be at least 8 characters.").max(128),
-  role: z.enum(["customer", "shopkeeper"]).default("customer"),
+  role: z.enum(["customer", "shopkeeper"]).default("shopkeeper"),
 });
 
 /**
