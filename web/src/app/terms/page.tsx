@@ -36,7 +36,7 @@ export default function TermsPage() {
           <h2 className="text-base font-semibold text-slate-900">3. Pricing &amp; Payments</h2>
           <ul className="list-disc space-y-1 pl-5">
             <li>Per-page print rates are set by each participating print shop and displayed clearly before payment.</li>
-            <li>The exact total amount (including any applicable platform fee) is calculated server-side based on verified PDF page count.</li>
+            <li>The exact total amount is calculated server-side based on verified PDF page count, with zero extra platform fees.</li>
             <li>Online payments are processed securely through <b>Razorpay</b> (UPI, Cards, Netbanking). Print jobs are queued only after payment confirmation.</li>
           </ul>
         </section>

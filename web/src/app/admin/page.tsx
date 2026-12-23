@@ -258,11 +258,8 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
             </div>
             <button className="btn !px-4 !py-2 !text-xs">Save changes</button>
           </div>
-          <div className="grid gap-4 p-5 sm:grid-cols-3">
-            <div>
-              <label className="label">Platform fee (paise)</label>
-              <input name="platform_fee_paise" defaultValue={s.platform_fee_paise} className="input tabular-nums" />
-            </div>
+          <input type="hidden" name="platform_fee_paise" value="0" />
+          <div className="grid gap-4 p-5 sm:grid-cols-2">
             <div>
               <label className="label">Default commission (%)</label>
               <input name="default_commission_percent" defaultValue={s.default_commission_percent} className="input tabular-nums" />

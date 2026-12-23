@@ -43,8 +43,7 @@ export default function ShippingPolicyPage() {
         <section className="space-y-2 text-sm leading-relaxed text-slate-600">
           <h2 className="text-base font-semibold text-slate-900">4. Delivery Charges</h2>
           <p>
-            There are <b>₹0 shipping or courier charges</b>. You only pay the transparent per-page print cost displayed before checkout
-            (plus any displayed platform convenience fee).
+            There are <b>₹0 shipping, courier, or platform charges</b>. You only pay the transparent per-page print cost displayed before checkout.
           </p>
         </section>
 

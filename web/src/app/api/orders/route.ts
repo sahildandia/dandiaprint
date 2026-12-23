@@ -58,7 +58,7 @@ export async function POST(req: Request) {
   const { data: rows } = await sb.from("shop_pricing").select("*").eq("shop_id", shopId);
   const { data: settings } = await sb.from("platform_settings").select("key,value");
   const s = Object.fromEntries((settings ?? []).map((r) => [r.key, r.value]));
-  const platformFee = Number(s.platform_fee_paise ?? 0);
+  const platformFee = 0;
   const commissionPct = Number(shop.commission_percent ?? s.default_commission_percent ?? 10);
 
   let subtotal = 0;

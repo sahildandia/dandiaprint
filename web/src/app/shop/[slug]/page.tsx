@@ -21,13 +21,12 @@ export default async function ShopPage({ params }: { params: Promise<{ slug: str
     .maybeSingle();
   if (!shop) notFound();
 
-  const [{ data: pricing }, { data: set }, { user, profile }] = await Promise.all([
+  const [{ data: pricing }, { user, profile }] = await Promise.all([
     sb
       .from("shop_pricing")
       .select("color,paper_size,sides,price_per_page_paise,enabled")
       .eq("shop_id", shop.id)
       .eq("enabled", true),
-    sb.from("platform_settings").select("value").eq("key", "platform_fee_paise").single(),
     getUserAndRole(),
   ]);
 
@@ -68,7 +67,6 @@ export default async function ShopPage({ params }: { params: Promise<{ slug: str
             shopId={shop.id}
             userId={customerId}
             pricing={pricing ?? []}
-            platformFeePaise={Number(set?.value ?? 0)}
             testPaymentsAllowed={isTestPaymentsAllowed()}
             razorpayEnabled={isRazorpayConfigured()}
           />

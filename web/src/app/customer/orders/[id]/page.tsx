@@ -46,8 +46,10 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             <span>{inr(i.line_total_paise)}</span>
           </div>
         ))}
-        <div className="mt-3 flex justify-between border-t pt-2 text-sm"><span>Platform fee</span><span>{inr(o.platform_fee_paise)}</span></div>
-        <div className="flex justify-between font-bold"><span>Total</span><span>{inr(o.total_paise)}</span></div>
+        {o.platform_fee_paise > 0 && (
+          <div className="mt-3 flex justify-between border-t pt-2 text-sm"><span>Platform fee</span><span>{inr(o.platform_fee_paise)}</span></div>
+        )}
+        <div className={`flex justify-between font-bold ${o.platform_fee_paise > 0 ? "" : "mt-3 border-t pt-2"}`}><span>Total</span><span>{inr(o.total_paise)}</span></div>
         <a href={`/api/orders/${o.id}/invoice`} className="btn-ghost mt-4">Download invoice</a>
       </div>
     </div>

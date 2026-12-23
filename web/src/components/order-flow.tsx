@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { Eye, FileText, FlaskConical, CreditCard, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { inr, priceItem, type PriceRow } from "@/lib/pricing";
+import { PrintSheetPreview } from "@/components/print-sheet-preview";
 
 interface Item {
   documentId: string;
@@ -48,14 +49,12 @@ export function OrderFlow({
   shopId,
   userId,
   pricing,
-  platformFeePaise,
   testPaymentsAllowed,
   razorpayEnabled,
 }: {
   shopId: string;
   userId: string | null;
   pricing: PriceRow[];
-  platformFeePaise: number;
   testPaymentsAllowed: boolean;
   razorpayEnabled: boolean;
 }) {
@@ -120,6 +119,7 @@ export function OrderFlow({
       }
       const first = pricing[0];
       const previewUrl = URL.createObjectURL(f);
+      setPreviewId(d.id);
       setItems((x) => [
         ...x,
         {
@@ -298,13 +298,15 @@ export function OrderFlow({
             </div>
 
             {isOpen && (
-              <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                <iframe
-                  src={it.previewUrl}
-                  title={`Preview ${it.name}`}
-                  className="h-56 w-full sm:h-72"
-                />
-              </div>
+              <PrintSheetPreview
+                fileUrl={it.previewUrl}
+                totalPages={it.pages}
+                paperSize={it.paperSize}
+                orientation={it.orientation}
+                color={it.color}
+                sides={it.sides}
+                pageRange={it.pageRange}
+              />
             )}
 
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
@@ -369,9 +371,10 @@ export function OrderFlow({
 
       {items.length > 0 && (
         <div className="card space-y-3">
-          <div className="flex justify-between text-sm"><span>Printing</span><span>{inr(subtotal)}</span></div>
-          <div className="flex justify-between text-sm"><span>Platform fee</span><span>{inr(platformFeePaise)}</span></div>
-          <div className="flex justify-between border-t pt-2 font-bold"><span>Total</span><span>{inr(subtotal + platformFeePaise)}</span></div>
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium text-slate-600">Total</span>
+            <span className="text-lg font-bold tabular-nums text-slate-900">{inr(subtotal)}</span>
+          </div>
 
           {testPaymentsAllowed && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">

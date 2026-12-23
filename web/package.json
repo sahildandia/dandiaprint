@@ -15,6 +15,7 @@
     "lucide-react": "latest",
     "next": "16.5.3",
     "pdf-lib": "latest",
+    "pdfjs-dist": "^6.5.438",
     "qrcode": "latest",
     "razorpay": "latest",
     "react": "19.3.1",
@@ -23,9 +24,9 @@
     "zod": "latest"
   },
   "devDependencies": {
-    "@types/qrcode": "latest",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
+    "@types/qrcode": "latest",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
