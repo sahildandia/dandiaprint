@@ -6,8 +6,8 @@ import { markOrderPaid } from "@/lib/orders";
 
 /**
  * Called by the checkout page after Razorpay's handler fires. The browser result is NOT trusted:
- * we verify the signature AND fetch the payment from Razorpay to confirm status === captured.
- * The webhook remains the authoritative path; both go through the idempotent markOrderPaid().
+ * we verify the HMAC signature AND fetch the payment from Razorpay. If the payment is still
+ * "authorized" (before auto-capture), we capture it immediately so print jobs start without delay.
  */
 export async function POST(req: Request) {
   const { user, sb } = await getUserAndRole();
@@ -28,10 +28,22 @@ export async function POST(req: Request) {
   if (!safeEqualHex(expected, razorpay_signature)) return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
 
   try {
-    const p = await razorpay().payments.fetch(razorpay_payment_id);
+    let p = await razorpay().payments.fetch(razorpay_payment_id);
     if (p.order_id !== razorpay_order_id || Number(p.amount) !== order.total_paise)
       return NextResponse.json({ error: "Payment mismatch" }, { status: 400 });
-    if (p.status === "captured") await markOrderPaid(razorpay_order_id, razorpay_payment_id, p.method);
+
+    if (p.status === "authorized") {
+      try {
+        p = await razorpay().payments.capture(razorpay_payment_id, order.total_paise, "INR");
+      } catch {
+        // Might have already been auto-captured by Razorpay in parallel; re-fetch to confirm
+        p = await razorpay().payments.fetch(razorpay_payment_id);
+      }
+    }
+
+    if (p.status === "captured") {
+      await markOrderPaid(razorpay_order_id, razorpay_payment_id, p.method);
+    }
     return NextResponse.json({ status: p.status, orderId: order.id });
   } catch {
     // Gateway lookup failed; webhook will settle the order. Tell client to poll.

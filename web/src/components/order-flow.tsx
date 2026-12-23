@@ -26,7 +26,10 @@ interface PendingTestOrder {
 
 declare global {
   interface Window {
-    Razorpay: new (o: unknown) => { open(): void; on(e: string, cb: () => void): void };
+    Razorpay: new (o: unknown) => {
+      open(): void;
+      on(e: string, cb: (resp?: { error?: { description?: string } }) => void): void;
+    };
   }
 }
 
@@ -213,7 +216,10 @@ export function OrderFlow({
           },
         },
       });
-      rz.on("payment.failed", () => setErr("Payment failed. Please try again."));
+      rz.on("payment.failed", (resp) => {
+        setBusy(false);
+        setErr(resp?.error?.description || "Payment failed. Please try again.");
+      });
       rz.open();
     } catch (e) {
       setErr((e as Error).message);
