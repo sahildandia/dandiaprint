@@ -85,7 +85,7 @@ function Form({ mode }: { mode: "login" | "register" }) {
       <p className="mt-1 text-sm text-slate-500">
         {mode === "login"
           ? "Sign in to manage your print shop and orders."
-          : "Create a shopkeeper account to receive automatic print orders."}
+          : "Create a shopkeeper account (one-time ₹149 shop registration fee applies to list your shop)."}
       </p>
 
       <form onSubmit={submit} className="card mt-6 space-y-4">

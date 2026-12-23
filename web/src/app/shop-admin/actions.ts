@@ -13,16 +13,19 @@ async function myShop() {
 }
 
 export async function createShop(fd: FormData) {
-  const { user, sb } = await myShop();
-  const name = String(fd.get("name") ?? "").trim();
-  const slug = String(fd.get("slug") ?? "").trim().toLowerCase();
-  const { error } = await sb.from("shops").insert({
-    owner_id: user.id, name, slug,
-    address: String(fd.get("address")), city: String(fd.get("city")), pincode: String(fd.get("pincode") ?? ""),
-    phone: String(fd.get("phone")), description: String(fd.get("description") ?? ""),
+  const { sb } = await myShop();
+  const { data, error } = await sb.rpc("rpc_create_paid_shop", {
+    p_name: String(fd.get("name") ?? "").trim(),
+    p_slug: String(fd.get("slug") ?? "").trim().toLowerCase(),
+    p_address: String(fd.get("address") ?? "").trim(),
+    p_city: String(fd.get("city") ?? "").trim(),
+    p_pincode: String(fd.get("pincode") ?? "").trim(),
+    p_phone: String(fd.get("phone") ?? "").trim(),
+    p_description: String(fd.get("description") ?? "").trim(),
   });
-  if (error) return { error: error.code === "23505" ? "That shop URL is taken" : "Check your details (URL: lowercase letters, numbers, hyphens)" };
-  await audit(user.id, "shop.create", "shop", slug);
+  if (error) return { error: error.message || "Could not register shop" };
+  const res = data as { ok?: boolean; error?: string } | null;
+  if (res?.error) return { error: res.error };
   revalidatePath("/shop-admin");
   return { ok: true };
 }

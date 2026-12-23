@@ -1,9 +1,10 @@
 import { Calendar, Download, Inbox, IndianRupee, Pause, Play, Printer, Settings2 } from "lucide-react";
-import { getUserAndRole } from "@/lib/supabase/server";
+import { getUserAndRole, isRazorpayConfigured, isTestPaymentsAllowed } from "@/lib/supabase/server";
 import { inr } from "@/lib/pricing";
 import { ShopAdminNav } from "@/components/shop-admin-nav";
 import { ShopOrdersList, type ShopOrder } from "@/components/shop-orders-list";
-import { createShop, togglePause, updateShop } from "./actions";
+import { ShopRegisterFlow } from "@/components/shop-register-flow";
+import { togglePause, updateShop } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -11,27 +12,25 @@ export default async function ShopDashboard() {
   const { user, sb } = await getUserAndRole();
   const { data: shop } = await sb.from("shops").select("*").eq("owner_id", user!.id).maybeSingle();
 
-  if (!shop)
+  if (!shop) {
+    const { data: paidReg } = await sb
+      .from("shop_registration_payments")
+      .select("id")
+      .eq("owner_id", user!.id)
+      .eq("status", "captured")
+      .is("shop_id", null)
+      .gte("amount_paise", 14900)
+      .limit(1)
+      .maybeSingle();
+
     return (
-      <div className="mx-auto max-w-lg px-4 py-10">
-        <div className="card">
-          <h1 className="text-xl font-bold text-slate-900">Register your shop</h1>
-          <p className="mt-1 text-sm text-slate-500">Set up your shop profile to start receiving automatic print orders.</p>
-          <form action={async (fd) => { "use server"; await createShop(fd); }} className="mt-5 grid gap-3.5">
-            <div><label className="label">Shop name</label><input name="name" required className="input" placeholder="e.g. Subash Print Center" /></div>
-            <div><label className="label">Shop URL (/shop/…)</label><input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" className="input" placeholder="my-print-shop" /></div>
-            <div><label className="label">Address</label><input name="address" required className="input" /></div>
-            <div className="grid grid-cols-2 gap-3">
-              <div><label className="label">City</label><input name="city" required className="input" /></div>
-              <div><label className="label">Pincode</label><input name="pincode" className="input" /></div>
-            </div>
-            <div><label className="label">Phone</label><input name="phone" required className="input" /></div>
-            <div><label className="label">Description</label><textarea name="description" rows={2} className="input" /></div>
-            <button className="btn mt-1">Submit for approval</button>
-          </form>
-        </div>
-      </div>
+      <ShopRegisterFlow
+        initialPaid={Boolean(paidReg)}
+        razorpayEnabled={isRazorpayConfigured()}
+        testPaymentsAllowed={isTestPaymentsAllowed()}
+      />
     );
+  }
 
   const [{ data: orders }, { data: agents }] = await Promise.all([
     sb

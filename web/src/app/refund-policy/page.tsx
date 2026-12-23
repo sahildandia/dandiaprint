@@ -30,6 +30,7 @@ export default function RefundPolicyPage() {
             <li><b>Printer or shop failure:</b> If the shop&apos;s printer is offline, out of paper/ink, jams, or fails to print your document cleanly and cannot reprint it.</li>
             <li><b>Shop unable to fulfil:</b> If the print shop closes unexpectedly or declines an order before printing.</li>
             <li><b>Duplicate payment:</b> If you were accidentally charged twice for the same print job.</li>
+            <li><b>Shop registration rejected:</b> If a shopkeeper pays the ₹149 one-time shop registration fee and the shop application is rejected during admin review, a full ₹149 refund is issued.</li>
           </ul>
         </section>
 
