@@ -3,7 +3,7 @@ import { QrCode, Upload, CreditCard, Printer, Store, ShieldCheck } from "lucide-
 
 const steps = [
   { icon: QrCode, t: "Scan", d: "Scan the QR code at your local print shop." },
-  { icon: Upload, t: "Upload & customize", d: "Add PDF, Word (.docx), JPG/PNG images and pick print settings." },
+  { icon: Upload, t: "Upload & customize", d: "Add PDFs or JPEG photos (including Front & Back ID cards) and pick settings." },
   { icon: CreditCard, t: "Pay online", d: "See the exact price and pay securely with Razorpay." },
   { icon: Printer, t: "Auto print", d: "Your file prints automatically on the shop's printer." },
 ];
@@ -17,7 +17,7 @@ export default function Home() {
           Print from any local shop, <span className="text-indigo-600">without the queue.</span>
         </h1>
         <p className="mx-auto mt-4 max-w-xl text-base text-slate-600 sm:mt-5 sm:text-lg">
-          No account required for customers. Scan a shop&apos;s QR code, upload PDF, Word, or photos, pay online, and pick up your printout.
+          No account required for customers. Scan a shop&apos;s QR code, upload PDF or JPEG files, pay online, and pick up your printout.
         </p>
         <div className="mt-7 flex flex-col justify-center gap-2.5 sm:mt-8 sm:flex-row sm:gap-3">
           <Link href="/shops" className="btn w-full sm:w-auto">Find a shop</Link>

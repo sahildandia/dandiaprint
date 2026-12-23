@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { Eye, FileText, FlaskConical, CreditCard, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { inr, priceItem, type PriceRow } from "@/lib/pricing";
-import { ACCEPTED_FILE_EXTENSIONS, convertFileToPdf } from "@/lib/file-to-pdf";
+import { createIdCardPdf, isPdfFile, preparePdfOrJpeg } from "@/lib/doc-image-processor";
+import { DocumentUploader } from "@/components/document-uploader";
 import { PrintSheetPreview } from "@/components/print-sheet-preview";
 
 interface Item {
@@ -84,8 +85,60 @@ export function OrderFlow({
     return d.userId as string;
   }
 
-  async function onFiles(files: FileList | null) {
-    if (!files || files.length === 0) return;
+  async function uploadPreparedPdf(
+    sb: ReturnType<typeof createClient>,
+    activeUid: string,
+    pdfFile: File,
+    displayName: string,
+    defaults?: { orientation?: "portrait" | "landscape"; sides?: "single" | "double" },
+  ): Promise<boolean> {
+    if (pdfFile.size > 25 * 1024 * 1024) {
+      setErr(`${displayName}: file exceeds 25 MB`);
+      return false;
+    }
+    setStatusMsg(`Uploading ${displayName}…`);
+    const path = `${activeUid}/${crypto.randomUUID()}.pdf`;
+    const up = await sb.storage.from("documents").upload(path, pdfFile, { contentType: "application/pdf" });
+    if (up.error) {
+      setErr(`${displayName}: upload failed, please retry`);
+      return false;
+    }
+    const r = await fetch("/api/documents", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path, name: displayName, shopId }),
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      setErr(`${displayName}: ${d.error}`);
+      return false;
+    }
+    const first = pricing[0];
+    const hasDouble = pricing.some((p) => p.enabled && p.sides === "double");
+    const chosenSides =
+      defaults?.sides === "double" && hasDouble ? "double" : first?.sides ?? "single";
+    const previewUrl = URL.createObjectURL(pdfFile);
+    setPreviewId(d.id);
+    setItems((x) => [
+      ...x,
+      {
+        documentId: d.id,
+        name: d.original_name,
+        pages: d.page_count,
+        previewUrl,
+        color: first?.color ?? "bw",
+        paperSize: first?.paper_size ?? "A4",
+        sides: chosenSides,
+        orientation: defaults?.orientation ?? "portrait",
+        copies: 1,
+        pageRange: "",
+      },
+    ]);
+    return true;
+  }
+
+  async function onFiles(files: File[], cleanBackground: boolean) {
+    if (!files.length) return;
     setErr("");
     setBusy(true);
     const sb = createClient();
@@ -94,65 +147,54 @@ export function OrderFlow({
       setBusy(false);
       return;
     }
-    for (const f of Array.from(files)) {
+    for (const f of files) {
       if (f.size > 25 * 1024 * 1024) {
         setErr(`${f.name}: file exceeds 25 MB`);
         continue;
       }
-      let pdfFile: File;
-      let defaultOrientation: "portrait" | "landscape" = "portrait";
       try {
-        const isPdf = f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf");
-        setStatusMsg(isPdf ? `Uploading ${f.name}…` : `Preparing ${f.name} for print…`);
-        const converted = await convertFileToPdf(f);
-        pdfFile = converted.pdfFile;
-        if (converted.defaultOrientation) defaultOrientation = converted.defaultOrientation;
+        setStatusMsg(
+          isPdfFile(f)
+            ? `Uploading ${f.name}…`
+            : cleanBackground
+              ? `Removing background & preparing ${f.name}…`
+              : `Preparing ${f.name}…`,
+        );
+        const { pdfFile, defaultOrientation } = await preparePdfOrJpeg(f, { cleanBackground });
+        await uploadPreparedPdf(sb, activeUid, pdfFile, f.name, { orientation: defaultOrientation });
       } catch (e) {
         setErr(`${f.name}: ${(e as Error).message}`);
-        continue;
       }
-      if (pdfFile.size > 25 * 1024 * 1024) {
-        setErr(`${f.name}: converted PDF exceeds 25 MB`);
-        continue;
-      }
-      setStatusMsg(`Uploading ${f.name}…`);
-      const path = `${activeUid}/${crypto.randomUUID()}.pdf`;
-      const up = await sb.storage.from("documents").upload(path, pdfFile, { contentType: "application/pdf" });
-      if (up.error) {
-        setErr(`${f.name}: upload failed, please retry`);
-        continue;
-      }
-      const r = await fetch("/api/documents", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ path, name: f.name, shopId }),
-      });
-      const d = await r.json();
-      if (!r.ok) {
-        setErr(`${f.name}: ${d.error}`);
-        continue;
-      }
-      const first = pricing[0];
-      const previewUrl = URL.createObjectURL(pdfFile);
-      setPreviewId(d.id);
-      setItems((x) => [
-        ...x,
-        {
-          documentId: d.id,
-          name: d.original_name,
-          pages: d.page_count,
-          previewUrl,
-          color: first?.color ?? "bw",
-          paperSize: first?.paper_size ?? "A4",
-          sides: first?.sides ?? "single",
-          orientation: defaultOrientation,
-          copies: 1,
-          pageRange: "",
-        },
-      ]);
     }
     setStatusMsg("");
     setBusy(false);
+  }
+
+  async function onCreateIdCard(opts: {
+    frontFile: File;
+    backFile: File;
+    layout: "single_page" | "two_pages";
+    cleanBackground: boolean;
+  }): Promise<boolean> {
+    setErr("");
+    setBusy(true);
+    try {
+      const sb = createClient();
+      const activeUid = await ensureGuestSession(sb);
+      if (!activeUid) return false;
+      setStatusMsg("Removing background & combining Front + Back…");
+      const { pdfFile, displayName, defaultSides } = await createIdCardPdf(opts);
+      return await uploadPreparedPdf(sb, activeUid, pdfFile, displayName, {
+        orientation: "portrait",
+        sides: defaultSides,
+      });
+    } catch (e) {
+      setErr((e as Error).message);
+      return false;
+    } finally {
+      setStatusMsg("");
+      setBusy(false);
+    }
   }
 
   const update = (i: number, patch: Partial<Item>) =>
@@ -266,25 +308,12 @@ export function OrderFlow({
 
   return (
     <div className="space-y-4">
-      <div className="card">
-        <label className="label" htmlFor="files">Upload documents or photos</label>
-        <input
-          id="files"
-          type="file"
-          accept={ACCEPTED_FILE_EXTENSIONS}
-          multiple
-          onChange={(e) => {
-            onFiles(e.target.files);
-            e.target.value = "";
-          }}
-          className="input"
-          disabled={busy}
-        />
-        <p className="mt-1.5 text-xs text-slate-500">
-          Supports <b>PDF</b>, <b>Word (.docx)</b>, <b>JPG / JPEG / PNG / WebP</b>, <b>TXT</b>, and <b>CSV</b> (up to 25 MB each).
-        </p>
-        {statusMsg && <p className="mt-1.5 text-xs font-medium text-indigo-600">{statusMsg}</p>}
-      </div>
+      <DocumentUploader
+        busy={busy}
+        statusMsg={statusMsg}
+        onSelectFiles={onFiles}
+        onCreateIdCard={onCreateIdCard}
+      />
 
       {items.map((it, i) => {
         const p = priced[i];
