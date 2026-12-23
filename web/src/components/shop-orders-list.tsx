@@ -14,6 +14,7 @@ export interface ShopOrder {
   total_paise: number;
   shop_earning_paise: number;
   collection_pin: string;
+  razorpay_order_id?: string | null;
   created_at: string;
   order_items: Array<{
     id: string;
@@ -157,6 +158,9 @@ export function ShopOrdersList({ orders }: { orders: ShopOrder[] }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-semibold text-slate-900">{o.order_no}</span>
                   <StatusBadge status={o.status} />
+                  {o.razorpay_order_id?.startsWith("owner_print_") && (
+                    <span className="badge !bg-violet-50 !text-violet-700 !ring-violet-200/80">Owner Print</span>
+                  )}
                   <span className="text-xs text-slate-400">
                     {new Date(o.created_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
                   </span>
@@ -190,8 +194,12 @@ export function ShopOrdersList({ orders }: { orders: ShopOrder[] }) {
                     <span className="font-mono text-sm font-bold tracking-wider text-slate-900">{o.collection_pin}</span>
                   </div>
                   <div className="text-right">
-                    <span className="block text-[10px] font-medium uppercase tracking-wider text-slate-400">Earning</span>
-                    <span className="text-sm font-semibold tabular-nums text-slate-900">{inr(o.shop_earning_paise)}</span>
+                    <span className="block text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                      {o.razorpay_order_id?.startsWith("owner_print_") ? "Cost" : "Earning"}
+                    </span>
+                    <span className="text-sm font-semibold tabular-nums text-slate-900">
+                      {o.razorpay_order_id?.startsWith("owner_print_") ? "Free" : inr(o.shop_earning_paise)}
+                    </span>
                   </div>
                 </div>
 
@@ -224,7 +232,8 @@ export function ShopOrdersList({ orders }: { orders: ShopOrder[] }) {
                     </form>
                   )}
 
-                  {["paid", "queued", "sent_to_agent", "print_failed", "ready_for_collection"].includes(o.status) && (
+                  {!o.razorpay_order_id?.startsWith("owner_print_") &&
+                    ["paid", "queued", "sent_to_agent", "print_failed", "ready_for_collection"].includes(o.status) && (
                     <form action={orderAction}>
                       <input type="hidden" name="id" value={o.id} />
                       <button

@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { Download, ExternalLink, IndianRupee, LayoutList, Printer, QrCode, Store } from "lucide-react";
+import { Download, ExternalLink, FileUp, IndianRupee, LayoutList, Printer, QrCode, Store } from "lucide-react";
 
 const TABS = [
   { key: "orders", label: "Orders", href: "/shop-admin", icon: LayoutList },
+  { key: "print", label: "Print", href: "/shop-admin/print", icon: FileUp },
   { key: "pricing", label: "Pricing", href: "/shop-admin/pricing", icon: IndianRupee },
   { key: "printers", label: "Printers", href: "/shop-admin/printers", icon: Printer },
   { key: "qr", label: "QR", href: "/shop-admin/qr", icon: QrCode },
@@ -63,12 +64,12 @@ export function ShopAdminNav({
       </div>
 
       <div className="flex items-center gap-2">
-        <nav className="grid w-full grid-cols-4 rounded-xl border border-slate-200/80 bg-white p-1 text-xs font-medium shadow-2xs sm:flex sm:w-auto">
+        <nav className="grid w-full grid-cols-5 rounded-xl border border-slate-200/80 bg-white p-1 text-[11px] font-medium shadow-2xs sm:flex sm:w-auto sm:text-xs">
           {TABS.map(({ key, label, href, icon: Icon }) => (
             <Link
               key={key}
               href={href}
-              className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 transition sm:px-3 ${
+              className={`inline-flex flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-lg px-1.5 py-1.5 transition sm:flex-row sm:gap-1.5 sm:px-3 ${
                 active === key
                   ? "bg-indigo-600 text-white shadow-xs"
                   : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"

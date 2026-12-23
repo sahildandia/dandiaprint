@@ -36,7 +36,7 @@ export default async function ShopDashboard() {
   const [{ data: orders }, { data: agents }] = await Promise.all([
     sb
       .from("orders")
-      .select("id,order_no,status,total_paise,shop_earning_paise,collection_pin,created_at,paid_at,order_items(id,color,paper_size,sides,copies,page_range,pages_printed,documents(original_name,storage_path))")
+      .select("id,order_no,status,total_paise,shop_earning_paise,collection_pin,razorpay_order_id,created_at,paid_at,order_items(id,color,paper_size,sides,copies,page_range,pages_printed,documents(original_name,storage_path))")
       .eq("shop_id", shop.id)
       .neq("status", "pending_payment")
       .order("created_at", { ascending: false })
